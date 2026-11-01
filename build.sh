@@ -1,18 +1,18 @@
 #!/bin/bash
-# Baut TSViewer STP.app  —  ./build.sh           (nur bauen nach ./build)
+# Baut TSViewerCAD.app  —  ./build.sh           (nur bauen nach ./build)
 #                           ./build.sh install   (bauen, nach /Applications kopieren, als Standard für .stp/.step setzen)
 set -euo pipefail
 cd "$(dirname "$0")"
 
-NAME="TSViewer STP"
+NAME="TSViewerCAD"
 APP="build/$NAME.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/obj
 
 echo "▸ Kompiliere Swift (universal arm64 + x86_64) …"
-swiftc -O -target arm64-apple-macos13.0  Sources/main.swift -o build/obj/TSViewerSTP-arm64
-swiftc -O -target x86_64-apple-macos13.0 Sources/main.swift -o build/obj/TSViewerSTP-x86_64
-lipo -create build/obj/TSViewerSTP-arm64 build/obj/TSViewerSTP-x86_64 -output "$APP/Contents/MacOS/TSViewerSTP"
+swiftc -O -target arm64-apple-macos13.0  Sources/main.swift -o build/obj/TSViewerCAD-arm64
+swiftc -O -target x86_64-apple-macos13.0 Sources/main.swift -o build/obj/TSViewerCAD-x86_64
+lipo -create build/obj/TSViewerCAD-arm64 build/obj/TSViewerCAD-x86_64 -output "$APP/Contents/MacOS/TSViewerCAD"
 
 echo "▸ Ressourcen …"
 cp Info.plist "$APP/Contents/Info.plist"
@@ -31,9 +31,13 @@ codesign --force --deep --sign - "$APP"
 
 if [ "${1:-}" = "install" ]; then
   DEST="/Applications/$NAME.app"
+  LSREG_BIN=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
   echo "▸ Installiere nach $DEST …"
-  pkill -x TSViewerSTP 2>/dev/null || true
+  pkill -x TSViewerCAD 2>/dev/null || true
   rm -rf "$DEST"
+  # Altinstallation unter dem früheren Namen entfernen
+  pkill -x TSViewerSTP 2>/dev/null || true
+  if [ -d "/Applications/TSViewer STP.app" ]; then "$LSREG_BIN" -u "/Applications/TSViewer STP.app" 2>/dev/null || true; rm -rf "/Applications/TSViewer STP.app"; fi
   cp -R "$APP" "$DEST"
   LSREG=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
   "$LSREG" -f "$DEST"
