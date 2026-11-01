@@ -168,7 +168,7 @@ class App {
         <div class="stat"><span>Max. negativ (innen)</span><b>${fmtLen(Math.min(0, s.maxNeg))}</b></div>
         <div class="stat"><span>Mittel |Δ|</span><b>${fmtLen(s.mean)}</b></div>
         <div class="stat"><span>Innerhalb ±${fmt(tol, 3)}</span><b>${fmt(s.inTolPct, 1)} %</b></div>
-        <div class="muted" style="margin-top:4px;font-size:10.5px">Abstand jedes Knotens von „${esc(cmp.name)}“ zur Oberfläche von „${esc(ref.name)}“. Mauszeiger übers Modell zeigt den Wert.</div>`;
+        <div class="muted" style="margin-top:4px;font-size:10.5px">Abstand jedes Oberflächenpunkts von „${esc(cmp.name)}“ zur Oberfläche von „${esc(ref.name)}“. Mauszeiger übers Modell zeigt den Wert.</div>`;
       $('#btn-dev-off').disabled = false;
       if (!$('#dev-range').dataset.touched) {
         const auto = Math.max(Math.abs(s.maxPos), Math.abs(s.maxNeg), tol * 2);

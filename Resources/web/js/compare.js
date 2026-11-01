@@ -54,31 +54,83 @@ export class Compare {
   }
 
   // ---------------- Abweichungsanalyse
+  // Feines Analyse-Netz: große Dreiecke werden gleichmäßig unterteilt, damit die Farbverteilung
+  // nicht über riesige Dreiecke interpoliert wird (sonst Streifen auf ebenen Flächen).
+  static subdivide(part, L, maxN = 48) {
+    const pos = part.d.position, idx = part.d.index;
+    const nrm = part.geometry.attributes.normal.array;
+    const triCount = idx.length / 3;
+    const nOf = new Uint8Array(triCount);
+    let total = 0;
+    const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+    for (let t = 0; t < triCount; t++) {
+      A.fromArray(pos, 3 * idx[3 * t]); B.fromArray(pos, 3 * idx[3 * t + 1]); C.fromArray(pos, 3 * idx[3 * t + 2]);
+      const e = Math.max(A.distanceTo(B), B.distanceTo(C), C.distanceTo(A));
+      const n = Math.max(1, Math.min(maxN, Math.ceil(e / L)));
+      nOf[t] = n; total += n * n;
+    }
+    const outP = new Float32Array(total * 9), outN = new Float32Array(total * 9);
+    let o = 0;
+    const NA = new THREE.Vector3(), NB = new THREE.Vector3(), NC = new THREE.Vector3();
+    const P = new THREE.Vector3(), Nn = new THREE.Vector3();
+    const put = (i, j, n) => {
+      const u = i / n, v = j / n, w = 1 - u - v;
+      P.set(0, 0, 0).addScaledVector(A, w).addScaledVector(B, u).addScaledVector(C, v);
+      Nn.set(0, 0, 0).addScaledVector(NA, w).addScaledVector(NB, u).addScaledVector(NC, v).normalize();
+      outP[o] = P.x; outP[o + 1] = P.y; outP[o + 2] = P.z;
+      outN[o] = Nn.x; outN[o + 1] = Nn.y; outN[o + 2] = Nn.z;
+      o += 3;
+    };
+    for (let t = 0; t < triCount; t++) {
+      const ia = idx[3 * t], ib = idx[3 * t + 1], ic = idx[3 * t + 2];
+      A.fromArray(pos, 3 * ia); B.fromArray(pos, 3 * ib); C.fromArray(pos, 3 * ic);
+      NA.fromArray(nrm, 3 * ia); NB.fromArray(nrm, 3 * ib); NC.fromArray(nrm, 3 * ic);
+      const n = nOf[t];
+      for (let i = 0; i < n; i++) for (let j = 0; j < n - i; j++) {
+        put(i, j, n); put(i + 1, j, n); put(i, j + 1, n);
+        if (i + j + 1 < n) { put(i + 1, j, n); put(i + 1, j + 1, n); put(i, j + 1, n); }
+      }
+    }
+    return { position: outP.subarray(0, o), normal: outN.subarray(0, o) };
+  }
+
   async run(ref, cmp, tol, range, onProgress) {
     this.clear();
     const refGeom = ref.mergedGeometry();
     const bvh = refGeom.boundsTree;
     const refIndex = refGeom.index.array, refPos = refGeom.attributes.position.array;
     const shift = cmp.group.position.clone().sub(ref.group.position); // cmp-lokal -> ref-lokal
-    const total = cmp.parts.reduce((s, p) => s + p.d.position.length / 3, 0);
-    const values = new Map();
+
+    // Kantenlänge so wählen, dass das Analyse-Netz ~1,5 Mio. Dreiecke nicht übersteigt
+    const diag = cmp.bbox.getSize(new THREE.Vector3()).length();
+    const L = Math.max(diag / 220, Math.sqrt(2 * cmp.stats.area / 1.5e6));
+    const meshes = cmp.parts.map((part) => ({ part, ...Compare.subdivide(part, L) }));
+    const total = meshes.reduce((s, m) => s + m.position.length / 3, 0);
+
     const p = new THREE.Vector3(), target = {}, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
     let done = 0, maxPos = -Infinity, maxNeg = Infinity, sumAbs = 0, inTol = 0;
     let last = performance.now();
-    for (const part of cmp.parts) {
-      const pos = part.d.position;
+    const cache = new Map();
+    const q = diag * 1e-7;
+    for (const m of meshes) {
+      const pos = m.position;
       const vals = new Float32Array(pos.length / 3);
       for (let i = 0; i < vals.length; i++) {
-        p.set(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]).add(shift);
-        bvh.closestPointToPoint(p, target);
-        let d = target.distance;
-        const f = target.faceIndex;
-        a.fromArray(refPos, 3 * refIndex[3 * f]); b.fromArray(refPos, 3 * refIndex[3 * f + 1]); c.fromArray(refPos, 3 * refIndex[3 * f + 2]);
-        n.subVectors(b, a).cross(c.sub(a));
-        if (p.sub(target.point).dot(n) < 0) d = -d;
+        const key = Math.round(pos[3 * i] / q) + ',' + Math.round(pos[3 * i + 1] / q) + ',' + Math.round(pos[3 * i + 2] / q);
+        let d = cache.get(key);
+        if (d === undefined) {
+          p.set(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]).add(shift);
+          bvh.closestPointToPoint(p, target);
+          d = target.distance;
+          const f = target.faceIndex;
+          a.fromArray(refPos, 3 * refIndex[3 * f]); b.fromArray(refPos, 3 * refIndex[3 * f + 1]); c.fromArray(refPos, 3 * refIndex[3 * f + 2]);
+          n.subVectors(b, a).cross(c.sub(a));
+          if (p.sub(target.point).dot(n) < 0) d = -d;
+          cache.set(key, d);
+          if (d > maxPos) maxPos = d; if (d < maxNeg) maxNeg = d;
+          sumAbs += Math.abs(d); if (Math.abs(d) <= tol) inTol++;
+        }
         vals[i] = d;
-        if (d > maxPos) maxPos = d; if (d < maxNeg) maxNeg = d;
-        sumAbs += Math.abs(d); if (Math.abs(d) <= tol) inTol++;
         done++;
         if ((done & 4095) === 0 && performance.now() - last > 30) {
           onProgress && onProgress(done / total);
@@ -86,9 +138,28 @@ export class Compare {
           last = performance.now();
         }
       }
-      values.set(part, vals);
+      m.vals = vals;
     }
-    this.active = { ref, cmp, values, tol, range, shift, stats: { maxPos, maxNeg, mean: sumAbs / Math.max(done, 1), inTolPct: inTol / Math.max(done, 1) * 100, count: done } };
+    const samples = cache.size;
+    cache.clear();
+
+    // Analyse-Netze anzeigen, Original-Flächen des Vergleichsmodells ausblenden
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true, metalness: 0.05, roughness: 0.6, clippingPlanes: this.app.viewer.clipPlanes,
+      // vor der (deckungsgleichen) halbtransparenten Referenz zeichnen
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+    });
+    for (const m of meshes) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(m.position, 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(m.normal, 3));
+      g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(m.position.length), 3));
+      m.mesh = new THREE.Mesh(g, mat);
+      m.mesh.raycast = () => {};
+      m.part.group.add(m.mesh);
+      m.part.mesh.visible = false;
+    }
+    this.active = { ref, cmp, meshes, material: mat, tol, range, shift, stats: { maxPos, maxNeg, mean: sumAbs / Math.max(samples, 1), inTolPct: inTol / Math.max(samples, 1) * 100, count: samples } };
     cmp.deviationActive = true;
     this.colorize(tol, range);
     return this.active.stats;
@@ -99,10 +170,10 @@ export class Compare {
     if (!A) return;
     A.tol = tol; A.range = range;
     const col = new THREE.Color();
-    for (const [part, vals] of A.values) {
-      const attr = part.geometry.attributes.color;
-      for (let i = 0; i < vals.length; i++) {
-        devColor(vals[i], tol, range, col);
+    for (const m of A.meshes) {
+      const attr = m.mesh.geometry.attributes.color;
+      for (let i = 0; i < m.vals.length; i++) {
+        devColor(m.vals[i], tol, range, col);
         attr.array[3 * i] = col.r; attr.array[3 * i + 1] = col.g; attr.array[3 * i + 2] = col.b;
       }
       attr.needsUpdate = true;
@@ -132,14 +203,16 @@ export class Compare {
   clear() {
     const A = this.active;
     if (!A) return;
-    for (const part of A.values.keys()) {
-      const attr = part.geometry.attributes.color;
-      attr.array.set(part.origColor);
-      attr.needsUpdate = true;
+    for (const m of A.meshes) {
+      m.part.group.remove(m.mesh);
+      m.mesh.geometry.dispose();
+      m.part.mesh.visible = true;
     }
+    A.material.dispose();
     A.cmp.deviationActive = false;
     this.active = null;
     this.legendEl.hidden = true;
+    this.app.viewer.requestRender();
   }
 
   // Abweichung an beliebigem Punkt (Weltkoordinaten) eines Teils des Vergleichsmodells
