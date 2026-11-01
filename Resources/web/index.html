@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TSViewer STP</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.js",
+    "three/addons/": "./vendor/",
+    "three-mesh-bvh": "./vendor/three-mesh-bvh.module.js"
+  }
+}
+</script>
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <div class="sb-head">
+      <div class="brand"><span class="logo"></span>TSViewer <b>STP</b></div>
+      <button id="btn-open" class="primary" data-icon="open" data-label="Öffnen" data-tip="Öffnen / hinzufügen · ⌘O"></button>
+    </div>
+
+    <section class="panel" id="panel-models">
+      <h2><span>Modelle</span><span class="count" id="model-count"></span></h2>
+      <div id="model-list"><div class="empty-hint">Noch keine Modelle geladen.</div></div>
+    </section>
+
+    <section class="panel" id="panel-compare" hidden>
+      <h2><span>Vergleich</span></h2>
+      <div class="row">
+        <label class="lbl">Lage</label>
+        <div class="seg" id="align-seg">
+          <button data-align="original" class="active" title="Modelle in ihren Original-Koordinaten">Original</button>
+          <button data-align="center" title="Bounding-Box-Mittelpunkte übereinanderlegen">Zentriert</button>
+          <button data-align="min" title="Bounding-Box-Ecken (min X/Y/Z) übereinanderlegen">Ecke</button>
+          <button data-align="side" title="Nebeneinander entlang X">Nebeneinander</button>
+        </div>
+      </div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="chk-compare-colors"> Vergleichsfarben</label>
+      </div>
+      <div id="compare-table"></div>
+      <h3>Abweichungsanalyse</h3>
+      <div class="row grid2">
+        <label class="lbl">Referenz</label><select id="dev-ref"></select>
+        <label class="lbl">Vergleich</label><select id="dev-cmp"></select>
+        <label class="lbl">Toleranz ±</label><div class="inp-unit"><input type="number" id="dev-tol" value="0.1" step="0.01" min="0"><span>mm</span></div>
+        <label class="lbl">Farbskala ±</label><div class="inp-unit"><input type="number" id="dev-range" value="1" step="0.1" min="0"><span>mm</span></div>
+      </div>
+      <div class="row btns">
+        <button id="btn-dev-run" class="primary">Berechnen</button>
+        <button id="btn-dev-off" disabled>Aus</button>
+      </div>
+      <div id="dev-stats"></div>
+    </section>
+
+    <section class="panel" id="panel-measure">
+      <h2><span>Messungen</span><button id="btn-measure-clear" class="link" hidden>Alle löschen</button></h2>
+      <div id="measure-list"><div class="empty-hint">Werkzeug oben wählen und ins Modell klicken.</div></div>
+    </section>
+
+    <div class="sb-foot">
+      <label class="lbl">Tessellierung</label>
+      <select id="sel-quality" title="Genauigkeit der Dreiecksvernetzung beim Laden (wirkt auf neu geladene Dateien)">
+        <option value="low">Grob (schnell)</option>
+        <option value="normal">Normal</option>
+        <option value="high">Fein</option>
+      </select>
+      <button id="btn-help" class="icon" data-icon="help" data-tip="Hilfe · ?"></button>
+    </div>
+  </aside>
+
+  <main id="viewport">
+    <canvas id="canvas"></canvas>
+    <div id="labels"></div>
+
+    <div id="toolbar" class="floating">
+      <div class="group">
+        <button data-view="iso" data-icon="view-iso" data-tip="Isometrisch · 0"></button>
+        <button data-view="front" data-icon="view-front" data-tip="Vorne · 1"></button>
+        <button data-view="back" data-icon="view-back" data-tip="Hinten · 2"></button>
+        <button data-view="left" data-icon="view-left" data-tip="Links · 3"></button>
+        <button data-view="right" data-icon="view-right" data-tip="Rechts · 4"></button>
+        <button data-view="top" data-icon="view-top" data-tip="Oben · 5"></button>
+        <button data-view="bottom" data-icon="view-bottom" data-tip="Unten · 6"></button>
+      </div>
+      <div class="group">
+        <button id="btn-fit" data-icon="fit" data-tip="Einpassen · F"></button>
+        <button id="btn-proj" data-icon="persp" data-tip="Perspektive ↔ Orthogonal · O"></button>
+      </div>
+      <div class="group" id="display-seg">
+        <button data-display="shaded-edges" data-icon="disp-shaded-edges" data-tip="Schattiert + Kanten · E" class="active"></button>
+        <button data-display="shaded" data-icon="disp-shaded" data-tip="Schattiert · E"></button>
+        <button data-display="wire" data-icon="disp-wire" data-tip="Nur Kanten"></button>
+        <button data-display="xray" data-icon="disp-xray" data-tip="Röntgen"></button>
+      </div>
+      <div class="group">
+        <button id="btn-section" data-icon="section" data-tip="Schnitt · S"></button>
+      </div>
+    </div>
+
+    <div id="measurebar" class="floating">
+      <button data-tool="navigate" data-icon="navigate" data-tip="Navigieren · N / Esc" class="active"></button>
+      <span class="sep"></span>
+      <button data-tool="distance" data-icon="distance" data-tip="Abstand · D"></button>
+      <button data-tool="faces" data-icon="faces" data-tip="Fläche / Winkel · W"></button>
+      <button data-tool="circle" data-icon="circle" data-tip="Durchmesser · K"></button>
+      <button data-tool="info" data-icon="info" data-tip="Info · I"></button>
+    </div>
+
+    <div id="section-panel" class="floating" hidden>
+      <div class="seg" id="section-axis">
+        <button data-axis="x">X</button><button data-axis="y">Y</button><button data-axis="z" class="active">Z</button>
+      </div>
+      <input type="range" id="section-pos" min="0" max="1000" value="500">
+      <span id="section-val" class="mono">0.00</span>
+      <button id="section-flip" data-icon="flip" data-tip="Seite umkehren"></button>
+    </div>
+
+    <div id="axes"></div>
+    <div id="tooltip" hidden></div>
+    <div id="status" class="mono"></div>
+    <div id="legend" hidden></div>
+
+    <div id="dropzone">
+      <div class="dz-inner">
+        <div class="dz-icon"></div>
+        <h1>STEP-Datei öffnen</h1>
+        <p>Datei hierher ziehen, im Finder doppelklicken oder <a href="#" id="dz-open">auswählen</a> (⌘O).</p>
+        <p class="muted">Mehrere Dateien gleichzeitig laden, um sie zu vergleichen.<br>Unterstützt: .stp .step .igs .iges .brep</p>
+      </div>
+    </div>
+    <div id="dropover" hidden><div>Loslassen zum Laden</div></div>
+    <div id="loading" hidden></div>
+    <div id="toast" hidden></div>
+
+    <div id="help" hidden>
+      <div class="help-card">
+        <button class="close" id="help-close">×</button>
+        <h2>Bedienung</h2>
+        <div class="help-cols">
+          <div>
+            <h3>Navigation</h3>
+            <table>
+              <tr><td>Linke Maus ziehen</td><td>Drehen</td></tr>
+              <tr><td>Rechte Maus / ⇧ + Links</td><td>Verschieben</td></tr>
+              <tr><td>Scrollen / Pinch</td><td>Zoomen (zum Cursor)</td></tr>
+              <tr><td>Doppelklick aufs Modell</td><td>Drehpunkt setzen</td></tr>
+              <tr><td><kbd>F</kbd> / ⌘0</td><td>Einpassen</td></tr>
+              <tr><td><kbd>0</kbd>–<kbd>6</kbd></td><td>Iso, Vorne, Hinten, Links, Rechts, Oben, Unten</td></tr>
+              <tr><td><kbd>O</kbd></td><td>Perspektive / Orthogonal</td></tr>
+              <tr><td><kbd>E</kbd></td><td>Kanten an/aus</td></tr>
+              <tr><td><kbd>S</kbd></td><td>Schnittansicht</td></tr>
+            </table>
+          </div>
+          <div>
+            <h3>Messen</h3>
+            <table>
+              <tr><td><kbd>D</kbd> Abstand</td><td>2 Punkte klicken. Fängt Ecken, Kanten und Kreismittelpunkte (Bohrungen). <kbd>⌥</kbd> gedrückt = Mittelpunkt-Fang aus.</td></tr>
+              <tr><td><kbd>W</kbd> Fläche/Winkel</td><td>2 Flächen klicken → Winkel, Abstand paralleler Ebenen, Achsabstand von Bohrungen.</td></tr>
+              <tr><td><kbd>K</kbd> Kreis</td><td>Kreiskante oder Zylinderfläche klicken → Ø. Alternativ 3 Punkte.</td></tr>
+              <tr><td><kbd>I</kbd> Info</td><td>Fläche/Kante/Punkt: Typ, Maße, Flächeninhalt.</td></tr>
+              <tr><td><kbd>Esc</kbd></td><td>Abbrechen / Navigieren</td></tr>
+              <tr><td><kbd>⌫</kbd></td><td>Letzte Messung löschen</td></tr>
+            </table>
+            <h3>Vergleichen</h3>
+            <p>Mehrere Dateien laden (Doppelklick im Finder fügt zum offenen Fenster hinzu). Im Bereich „Vergleich“ Lage angleichen, Maße gegenüberstellen und eine farbige Abweichungsanalyse berechnen.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

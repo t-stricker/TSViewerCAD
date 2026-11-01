@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key><string>TSViewer STP</string>
+	<key>CFBundleDisplayName</key><string>TSViewer STP</string>
+	<key>CFBundleIdentifier</key><string>com.tsviewer.stp</string>
+	<key>CFBundleExecutable</key><string>TSViewerSTP</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>1.0.0</string>
+	<key>CFBundleVersion</key><string>1</string>
+	<key>CFBundleIconFile</key><string>AppIcon</string>
+	<key>CFBundleDevelopmentRegion</key><string>de</string>
+	<key>LSMinimumSystemVersion</key><string>13.0</string>
+	<key>LSApplicationCategoryType</key><string>public.app-category.graphics-design</string>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+	<key>NSHumanReadableCopyright</key><string>STEP-Import: OpenCascade (LGPL) via occt-import-js · Rendering: three.js (MIT)</string>
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key><string>com.tsviewer.step</string>
+			<key>UTTypeDescription</key><string>STEP-CAD-Modell</string>
+			<key>UTTypeConformsTo</key><array><string>public.data</string><string>public.3d-content</string></array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key><array><string>stp</string><string>step</string><string>STP</string><string>STEP</string></array>
+				<key>public.mime-type</key><array><string>model/step</string><string>application/step</string></array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key><string>com.tsviewer.iges</string>
+			<key>UTTypeDescription</key><string>IGES-CAD-Modell</string>
+			<key>UTTypeConformsTo</key><array><string>public.data</string><string>public.3d-content</string></array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key><array><string>igs</string><string>iges</string><string>IGS</string><string>IGES</string></array>
+			</dict>
+		</dict>
+	</array>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key><string>STEP-CAD-Modell</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.tsviewer.step</string></array>
+			<key>CFBundleTypeExtensions</key><array><string>stp</string><string>step</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key><string>IGES-CAD-Modell</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Alternate</string>
+			<key>LSItemContentTypes</key><array><string>com.tsviewer.iges</string></array>
+			<key>CFBundleTypeExtensions</key><array><string>igs</string><string>iges</string></array>
+		</dict>
+	</array>
+</dict>
+</plist>
