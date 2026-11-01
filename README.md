@@ -1,4 +1,4 @@
-# TSViewer STP
+# TSViewerCAD
 
 Schlanker STEP-Viewer für macOS (≈ 10 MB): anschauen, drehen, messen, mehrere Modelle vergleichen.
 
@@ -9,11 +9,11 @@ Schlanker STEP-Viewer für macOS (≈ 10 MB): anschauen, drehen, messen, mehrere
 ## Bauen & Installieren
 
 ```bash
-./build.sh            # baut build/TSViewer STP.app
+./build.sh            # baut build/TSViewerCAD.app
 ./build.sh install    # + kopiert nach /Applications und setzt die App als Standard für .stp/.step
 ```
 
-Alternativ in der App: Menü *TSViewer STP › Als Standard-App für STEP-Dateien festlegen*.
+Alternativ in der App: Menü *TSViewerCAD › Als Standard-App für STEP-Dateien festlegen*.
 
 ## Funktionen
 

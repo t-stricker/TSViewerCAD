@@ -1,4 +1,4 @@
-// TSViewerSTP – schlanker STEP-Viewer für macOS
+// TSViewerCAD – schlanker STEP-Viewer für macOS
 // Native Hülle: AppKit + WKWebView. Rendering/Parsing passiert im Web-Teil (three.js + OpenCascade WASM).
 
 import Cocoa
@@ -134,7 +134,7 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKScri
             contentRect: NSRect(x: 0, y: 0, width: 1400, height: 900),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered, defer: false)
-        window.title = "TSViewer STP"
+        window.title = "TSViewerCAD"
         window.appearance = NSAppearance(named: .darkAqua)
         window.minSize = NSSize(width: 800, height: 500)
         window.backgroundColor = NSColor(red: 0.11, green: 0.12, blue: 0.14, alpha: 1)
@@ -208,7 +208,7 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKScri
             showOpenPanel()
         case "title":
             let t = (body["text"] as? String) ?? ""
-            window?.title = t.isEmpty ? "TSViewer STP" : t
+            window?.title = t.isEmpty ? "TSViewerCAD" : t
             hasModels = !t.isEmpty
         case "log":
             FileHandle.standardError.write(Data("[web] \(body["text"] as? String ?? "")\n".utf8))
@@ -255,7 +255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Kommandozeilen-Argumente (z. B. beim Testen: TSViewerSTP datei.stp)
+        // Kommandozeilen-Argumente (z. B. beim Testen: TSViewerCAD datei.stp)
         let args = CommandLine.arguments.dropFirst().map { URL(fileURLWithPath: $0) }.filter(isSupported)
         if !args.isEmpty { application(NSApp, open: Array(args)) }
 
@@ -322,7 +322,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         group.notify(queue: .main) {
             let alert = NSAlert()
             if errors.isEmpty {
-                alert.messageText = "TSViewer STP ist jetzt Standard für .stp / .step"
+                alert.messageText = "TSViewerCAD ist jetzt Standard für .stp / .step"
                 alert.informativeText = "Ein Doppelklick auf eine STEP-Datei im Finder öffnet sie ab sofort hier."
             } else {
                 alert.messageText = "Konnte Standard-App nicht setzen"
@@ -345,15 +345,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // App
         let appItem = NSMenuItem(); main.addItem(appItem)
         let appMenu = NSMenu()
-        appMenu.addItem(item("Über TSViewer STP", #selector(NSApplication.orderFrontStandardAboutPanel(_:))))
+        appMenu.addItem(item("Über TSViewerCAD", #selector(NSApplication.orderFrontStandardAboutPanel(_:))))
         appMenu.addItem(.separator())
         appMenu.addItem(item("Als Standard-App für STEP-Dateien festlegen", #selector(makeDefaultAction(_:)), target: self))
         appMenu.addItem(.separator())
-        appMenu.addItem(item("TSViewer STP ausblenden", #selector(NSApplication.hide(_:)), "h"))
+        appMenu.addItem(item("TSViewerCAD ausblenden", #selector(NSApplication.hide(_:)), "h"))
         appMenu.addItem(item("Andere ausblenden", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]))
         appMenu.addItem(item("Alle einblenden", #selector(NSApplication.unhideAllApplications(_:))))
         appMenu.addItem(.separator())
-        appMenu.addItem(item("TSViewer STP beenden", #selector(NSApplication.terminate(_:)), "q"))
+        appMenu.addItem(item("TSViewerCAD beenden", #selector(NSApplication.terminate(_:)), "q"))
         appItem.submenu = appMenu
 
         // Ablage

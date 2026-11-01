@@ -107,7 +107,7 @@ class App {
 
   updateTitle() {
     postNative({ type: 'title', text: this.models.map((m) => m.name).join('  ·  ') });
-    document.title = this.models.length ? this.models.map((m) => m.name).join(', ') + ' – TSViewer STP' : 'TSViewer STP';
+    document.title = this.models.length ? this.models.map((m) => m.name).join(', ') + ' – TSViewerCAD' : 'TSViewerCAD';
   }
 
   // ------------------------------------------------------------------ Vergleich
