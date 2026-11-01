@@ -1,0 +1,4 @@
+build/
+.devtools/
+testfiles/
+.DS_Store
