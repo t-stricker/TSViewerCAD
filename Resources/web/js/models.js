@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { computeBoundsTree, disposeBoundsTree, acceleratedRaycast, MeshBVH, LineSegmentsBVH } from 'three-mesh-bvh';
+import { GlyphAtlas, buildTextMeshes } from './text.js';
 
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
@@ -10,39 +11,46 @@ export const PALETTE = ['#4d8dff', '#ff9f43', '#3ccf74', '#e85ce8', '#ffd84d', '
 const NEUTRAL = new THREE.Color(0.72, 0.75, 0.80);
 
 // ---------------------------------------------------------------------------
-// Lade-Queue (ein Worker, Dateien nacheinander)
+// Lade-Queue: ein Worker je Format-Familie (OpenCascade für STEP/IGES/BREP/STL, LibreDWG für DWG/DXF)
 // ---------------------------------------------------------------------------
+export const DRAWING_EXT = /\.(dwg|dxf)$/i;
+export const SUPPORTED_EXT = /\.(stp|step|igs|iges|brep|brp|stl|dwg|dxf)$/i;
+
 export class Loader {
   constructor() {
-    this.worker = null;
+    this.workers = {};
     this.jobs = new Map();
     this.nextId = 1;
   }
 
-  _ensureWorker() {
-    if (this.worker) return;
-    this.worker = new Worker(new URL('./occt-worker.js', import.meta.url));
-    this.worker.onmessage = (ev) => {
+  _ensureWorker(kind) {
+    if (this.workers[kind]) return this.workers[kind];
+    const w = kind === 'dwg'
+      ? new Worker(new URL('./dwg-worker.js', import.meta.url), { type: 'module' })
+      : new Worker(new URL('./occt-worker.js', import.meta.url));
+    w.onmessage = (ev) => {
       const msg = ev.data, job = this.jobs.get(msg.id);
       if (!job) return;
       if (msg.type === 'progress') job.onProgress && job.onProgress(msg.text);
       else if (msg.type === 'done') { this.jobs.delete(msg.id); job.resolve(msg); }
       else if (msg.type === 'error') { this.jobs.delete(msg.id); job.reject(new Error(msg.message)); }
     };
-    this.worker.onerror = (e) => {
+    w.onerror = (e) => {
       const err = new Error('Import-Worker abgestürzt: ' + (e.message || 'unbekannter Fehler') + ' (Datei evtl. zu groß?)');
-      for (const j of this.jobs.values()) j.reject(err);
-      this.jobs.clear();
-      this.worker.terminate(); this.worker = null;
+      for (const [id, j] of this.jobs) if (j.kind === kind) { j.reject(err); this.jobs.delete(id); }
+      w.terminate(); delete this.workers[kind];
     };
+    this.workers[kind] = w;
+    return w;
   }
 
   load({ url, buffer, name, quality }, onProgress) {
-    this._ensureWorker();
+    const kind = DRAWING_EXT.test(name) ? 'dwg' : 'occt';
+    const w = this._ensureWorker(kind);
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      this.jobs.set(id, { resolve, reject, onProgress });
-      this.worker.postMessage({ id, url, buffer, name, quality }, buffer ? [buffer] : []);
+      this.jobs.set(id, { resolve, reject, onProgress, kind });
+      w.postMessage({ id, url, buffer, name, quality }, buffer ? [buffer] : []);
     });
   }
 }
@@ -56,6 +64,11 @@ export class Part {
     this.name = d.name;
     this.d = d;
     this.visible = true;
+    this._adj = null;
+    this._chainCache = new Map();
+    this._faceCache = new Map();
+    if (d.kind === 'layer') { this._initDrawing(d, materials); return; }
+    this.isDrawing = false;
 
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(d.position, 3));
@@ -84,15 +97,43 @@ export class Part {
 
     this.group = new THREE.Group();
     this.group.add(this.mesh, this.back, this.edges);
+    this.pickTargets = [this.mesh, this.back];
+  }
 
-    // Ecken (Knoten mit Kantengrad != 2 oder Knick) für den Punktfang
-    const nV = d.mergedPos.length / 3;
-    const deg = new Uint16Array(nV);
-    for (let i = 0; i < d.segVerts.length; i++) deg[d.segVerts[i]]++;
-    this.vertexDegree = deg;
-    this._adj = null;
-    this._chainCache = new Map();
-    this._faceCache = new Map();
+  // Layer einer 2D-Zeichnung: Linien (mit Topologie für den Fang), Füllflächen, Texte
+  _initDrawing(d, materials) {
+    this.isDrawing = true;
+    const eg = new THREE.BufferGeometry();
+    eg.setAttribute('position', new THREE.BufferAttribute(d.segPos, 3));
+    eg.setAttribute('color', new THREE.BufferAttribute(d.segCol, 3));
+    eg.computeBoundingBox(); eg.computeBoundingSphere();
+    try { if (d.segPos.length) eg.computeBoundsTree({ type: LineSegmentsBVH, indirect: true }); } catch (e) { console.warn('Edge-BVH', e); }
+    this.edges = new THREE.LineSegments(eg, materials.edges);
+    this.edges.userData.part = this;
+    this.edges.renderOrder = 1;
+
+    // Füllflächen: SOLID/TRACE + Schraffuren (hier trianguliert)
+    const fp = d.fillPos ? Array.from(d.fillPos) : [];
+    const fc = d.fillCol ? Array.from(d.fillCol) : [];
+    for (const h of d.hatches || []) triangulateHatch(h, fp, fc);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(fc, 4));
+    g.computeBoundingBox(); g.computeBoundingSphere();
+    this.geometry = g;
+    this.fillTris = fp.length / 9;
+    this.mesh = new THREE.Mesh(g, materials.fill);
+    this.mesh.userData.part = this;
+    this.mesh.renderOrder = 0;
+    this.back = this.mesh;
+
+    this.texts = d.texts && d.texts.length ? buildTextMeshes(d.texts, materials.atlas, materials.clipPlanes) : [];
+    for (const t of this.texts) t.userData.part = this;
+
+    this.group = new THREE.Group();
+    this.group.add(this.mesh, this.edges, ...this.texts);
+    this.pickTargets = [];
+    this.setVisible(!d.hidden);
   }
 
   setVisible(v) { this.visible = v; this.group.visible = v; }
@@ -164,7 +205,7 @@ export class Part {
 
   // Geometrie-Analyse einer B-Rep-Fläche (Ebene / Zylinder / Freiform)
   faceInfo(fi) {
-    if (fi < 0) return null;
+    if (fi == null || fi < 0 || !this.d.faces || !this.d.faces[fi]) return null;
     if (this._faceCache.has(fi)) return this._faceCache.get(fi);
     const f = this.d.faces[fi];
     const pos = this.d.position, idx = this.d.index;
@@ -258,9 +299,12 @@ export class Model {
     this.manualOffset = new THREE.Vector3();
     this.colorOverride = null;
     this.compareColor = PALETTE[(this.id - 1) % PALETTE.length];
-    this.hasOwnColors = data.meshes.some((m) => m.hasColor);
     this.display = 'shaded-edges';
     this.deviationActive = false;
+    this.format = data.format || '';
+    if (data.drawing) { this._initDrawing(data.drawing, viewer); return; }
+    this.kind = 'solid';
+    this.hasOwnColors = data.meshes.some((m) => m.hasColor);
 
     this.materials = {
       front: new THREE.MeshStandardMaterial({
@@ -289,6 +333,32 @@ export class Model {
     this.applyAppearance();
   }
 
+  // 2D-Zeichnung (DWG/DXF): jedes Layer wird ein "Teil"
+  _initDrawing(dr, viewer) {
+    this.kind = 'drawing';
+    this.hasOwnColors = true;
+    this.drawing = { units: dr.units, unitScale: dr.unitScale, space: dr.space, entities: dr.entities, texts: dr.texts, skipped: dr.skipped };
+    const atlas = new GlyphAtlas();
+    this.materials = {
+      fill: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: viewer.clipPlanes, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }),
+      edges: new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 1, clippingPlanes: viewer.clipPlanes }),
+    };
+    this.atlas = atlas;
+    const mats = { ...this.materials, atlas, clipPlanes: viewer.clipPlanes };
+    this.group = new THREE.Group();
+    this.group.name = this.name;
+    this.parts = dr.layers.map((L) => new Part(this, { ...L, kind: 'layer' }, mats));
+    for (const p of this.parts) this.group.add(p.group);
+    const b = dr.bbox;
+    this.bbox = new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5]));
+    let tris = 0, elements = 0;
+    for (const p of this.parts) { tris += p.fillTris; elements += p.d.count; }
+    this.stats = { area: 0, volume: 0, faces: 0, tris, parts: this.parts.length, elements, size: this.bbox.getSize(new THREE.Vector3()) };
+    this.applyAppearance();
+  }
+
+  get isDrawing() { return this.kind === 'drawing'; }
+
   get color() { return this.colorOverride || this.compareColor; }
 
   setVisible(v) { this.visible = v; this.group.visible = v; }
@@ -307,6 +377,19 @@ export class Model {
   applyAppearance({ compareColors = false, display = this.display } = {}) {
     this.display = display;
     const m = this.materials;
+    if (this.isDrawing) {
+      const override = compareColors || this.colorOverride;
+      m.edges.vertexColors = !override; m.edges.color.set(override ? this.color : 0xffffff);
+      m.edges.opacity = this.opacity;
+      m.fill.opacity = this.opacity;
+      for (const p of this.parts) for (const t of p.texts) {
+        t.material.vertexColors = !override; t.material.color.set(override ? this.color : 0xffffff);
+        t.material.opacity = this.opacity; t.material.needsUpdate = true;
+      }
+      m.edges.needsUpdate = true; m.fill.needsUpdate = true;
+      this.viewer.requestRender();
+      return;
+    }
     const useOverride = !this.deviationActive && (compareColors || this.colorOverride || !this.hasOwnColors);
     if (this.deviationActive) {
       m.front.vertexColors = true; m.front.color.set(0xffffff);
@@ -330,11 +413,13 @@ export class Model {
   }
 
   setSectionCap(on) {
+    if (this.isDrawing) return;
     this.materials.back.color.set(on ? 0xd9534a : 0x6b7180);
   }
 
   // Zusammengeführte Geometrie (für Abweichungsanalyse), lokale Koordinaten
   mergedGeometry() {
+    if (this.isDrawing) throw new Error('Die Abweichungsanalyse ist nur für 3D-Modelle möglich.');
     if (this._merged) return this._merged;
     let nPos = 0, nIdx = 0;
     for (const p of this.parts) { nPos += p.d.position.length; nIdx += p.d.index.length; }
@@ -357,8 +442,11 @@ export class Model {
   dispose() {
     for (const p of this.parts) {
       p.geometry.disposeBoundsTree && p.geometry.disposeBoundsTree();
+      p.edges.geometry.disposeBoundsTree && p.edges.geometry.disposeBoundsTree();
       p.geometry.dispose(); p.edges.geometry.dispose();
+      for (const t of p.texts || []) { t.geometry.dispose(); t.material.dispose(); }
     }
+    this.atlas && this.atlas.dispose();
     Object.values(this.materials).forEach((m) => m.dispose());
     this._merged && this._merged.dispose();
   }
@@ -452,4 +540,33 @@ export function fitCircleToPoints(points, closed) {
   c.sweep = sweep;
   c.full = closed && sweep > Math.PI * 1.9;
   return c;
+}
+
+// Schraffur-Konturen (2D, OCS) triangulieren und in Weltkoordinaten an die Füll-Arrays anhängen.
+// Konturen/Löcher nach Verschachtelungstiefe (gerade = Kontur, ungerade = Loch).
+function triangulateHatch(h, pos, col) {
+  const loops = h.loops.map((l) => l.map((p) => new THREE.Vector2(p[0], p[1])));
+  const area = loops.map((l) => Math.abs(THREE.ShapeUtils.area(l)));
+  const inside = (pt, poly) => {
+    let c = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[i], b = poly[j];
+      if ((a.y > pt.y) !== (b.y > pt.y) && pt.x < (b.x - a.x) * (pt.y - a.y) / (b.y - a.y) + a.x) c = !c;
+    }
+    return c;
+  };
+  const depth = loops.map((l, i) => loops.reduce((d, o, j) => d + (j !== i && area[j] > area[i] && inside(l[0], o) ? 1 : 0), 0));
+  const m = h.m, [r, g, b, a] = h.rgba;
+  loops.forEach((outer, i) => {
+    if (depth[i] % 2 || area[i] <= 0) return;
+    const holes = loops.filter((l, j) => depth[j] === depth[i] + 1 && area[j] < area[i] && inside(l[0], outer));
+    let faces;
+    try { faces = THREE.ShapeUtils.triangulateShape(outer, holes); } catch (e) { return; }
+    const all = [outer, ...holes].flat();
+    for (const f of faces) for (const k of f) {
+      const p = all[k];
+      pos.push(m[0] * p.x + m[1] * p.y + m[3], m[4] * p.x + m[5] * p.y + m[7], m[8] * p.x + m[9] * p.y + m[11]);
+      col.push(r, g, b, a);
+    }
+  });
 }

@@ -128,9 +128,9 @@
     <div id="dropzone">
       <div class="dz-inner">
         <div class="dz-icon"></div>
-        <h1>STEP-Datei öffnen</h1>
+        <h1>CAD-Datei öffnen</h1>
         <p>Datei hierher ziehen, im Finder doppelklicken oder <a href="#" id="dz-open">auswählen</a> (⌘O).</p>
-        <p class="muted">Mehrere Dateien gleichzeitig laden, um sie zu vergleichen.<br>Unterstützt: .stp .step .igs .iges .brep</p>
+        <p class="muted">Mehrere Dateien gleichzeitig laden, um sie zu vergleichen.<br>3D: .stp .step .igs .iges .brep .stl · 2D-Zeichnungen: .dwg .dxf</p>
       </div>
     </div>
     <div id="dropover" hidden><div>Loslassen zum Laden</div></div>
@@ -155,12 +155,14 @@
               <tr><td><kbd>E</kbd></td><td>Kanten an/aus</td></tr>
               <tr><td><kbd>S</kbd></td><td>Schnittansicht</td></tr>
             </table>
+            <h3>2D-Zeichnungen (DWG/DXF)</h3>
+            <p>Werden von oben in Parallelprojektion gezeigt; die linke Maustaste verschiebt. Layer lassen sich unter „Details“ ein- und ausblenden. Messen funktioniert wie im 3D: Fang an Endpunkten, Kreismitten und Kanten, <kbd>W</kbd> misst Winkel und Abstand zweier Linien.</p>
           </div>
           <div>
             <h3>Messen</h3>
             <table>
               <tr><td><kbd>D</kbd> Abstand</td><td>2 Punkte klicken. Fängt Ecken, Kanten und Kreismittelpunkte (Bohrungen). <kbd>⌥</kbd> gedrückt = Mittelpunkt-Fang aus.</td></tr>
-              <tr><td><kbd>W</kbd> Fläche/Winkel</td><td>2 Flächen klicken → Winkel, Abstand paralleler Ebenen, Achsabstand von Bohrungen.</td></tr>
+              <tr><td><kbd>W</kbd> Fläche/Winkel</td><td>2 Flächen oder gerade Kanten klicken → Winkel, Abstand paralleler Ebenen/Linien, Achsabstand von Bohrungen.</td></tr>
               <tr><td><kbd>K</kbd> Kreis</td><td>Kreiskante oder Zylinderfläche klicken → Ø. Alternativ 3 Punkte.</td></tr>
               <tr><td><kbd>I</kbd> Info</td><td>Fläche/Kante/Punkt: Typ, Maße, Flächeninhalt.</td></tr>
               <tr><td><kbd>Esc</kbd></td><td>Abbrechen / Navigieren</td></tr>

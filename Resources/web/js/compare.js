@@ -30,8 +30,12 @@ export class Compare {
       ['Flächen', (m) => m.stats.faces, '', 0],
       ['Körper', (m) => m.stats.parts, '', 0],
     ];
+    if (models.some((m) => m.isDrawing)) {
+      rows.splice(3, 3, ['Elemente', (m) => m.stats.elements || 0, '', 0]);
+      rows[rows.length - 1] = ['Körper / Layer', (m) => m.stats.parts, '', 0];
+    }
     const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    let h = '<table><tr><th></th>' + models.map((m) => `<th title="${esc(m.name)}"><span class="dot" style="background:${m.color}"></span>${esc(m.name.replace(/\.(stp|step|igs|iges|brep)$/i, ''))}</th>`).join('') + '</tr>';
+    let h = '<table><tr><th></th>' + models.map((m) => `<th title="${esc(m.name)}"><span class="dot" style="background:${m.color}"></span>${esc(m.name.replace(/\.(stp|step|igs|iges|brep|stl|dwg|dxf)$/i, ''))}</th>`).join('') + '</tr>';
     for (const [label, fn, unit, dec] of rows) {
       h += `<tr><td>${label}${unit ? ' <span class="muted">' + unit + '</span>' : ''}</td>`;
       const rv = fn(ref);

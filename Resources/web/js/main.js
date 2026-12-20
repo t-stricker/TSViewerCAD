@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Viewer } from './viewer.js';
-import { Loader, Model } from './models.js';
+import { Loader, Model, SUPPORTED_EXT } from './models.js';
 import { MeasureTool, fmt, fmtLen } from './measure.js';
 import { Compare } from './compare.js';
 import { ICONS, TYPE_ICON, applyIcons } from './icons.js';
@@ -29,7 +29,7 @@ class App {
     this.expanded = new Set();
     this.measure = new MeasureTool(this.viewer, this);
     this.compare = new Compare(this);
-    this.viewer.pickables = () => this.visibleParts().flatMap((p) => [p.mesh, p.back]);
+    this.viewer.pickables = () => this.visibleParts().flatMap((p) => p.pickTargets);
     this.measure.onChange = () => this.renderMeasurements();
     this.measure.onHint = (h) => this.setStatus(h);
     this.bindUI();
@@ -70,9 +70,20 @@ class App {
       model.applyAppearance({ compareColors: this.compareColors, display: this.display });
       model.setSectionCap(this.viewer.section.enabled);
       const tris = model.stats.tris;
-      log(`Geladen: ${name} – ${model.parts.length} Körper, ${model.stats.faces} Flächen, ${tris} Dreiecke in ${Math.round(performance.now() - t0)} ms`);
+      if (model.isDrawing) {
+        const dr = model.drawing;
+        log(`Geladen: ${name} – ${dr.space}, ${model.parts.length} Layer, ${model.stats.elements} Elemente, Einheit ${dr.units} in ${Math.round(performance.now() - t0)} ms`);
+        const sk = Object.entries(dr.skipped || {});
+        if (sk.length) log('Nicht dargestellt:', sk.map(([k, v]) => `${k} ×${v}`).join(', '));
+        if (sk.some(([k]) => /3DSOLID|REGION|BODY|SURFACE/.test(k))) this.toast('Hinweis: 3D-Volumenkörper (ACIS) in der DWG werden nicht angezeigt – nur 2D-Geometrie.', 'info');
+      } else log(`Geladen: ${name} – ${model.parts.length} Körper, ${model.stats.faces} Flächen, ${tris} Dreiecke in ${Math.round(performance.now() - t0)} ms`);
       this.loading.delete(key);
-      if (this.models.length === 1 || this.loading.size === 0) this.viewer.fit(this.models.length === 1 ? 'iso' : null, this.models.length > 1);
+      this.updateInteraction();
+      if (this.models.length === 1 || this.loading.size === 0) {
+        const allDrawings = this.models.every((x) => x.isDrawing);
+        if (allDrawings && !this.viewer.camera.isOrthographicCamera) this.toggleProjection();
+        this.viewer.fit(this.models.length === 1 ? (allDrawings ? 'top' : 'iso') : null, this.models.length > 1);
+      }
       if (this.models.length === 2 && !this._compareHintShown) {
         this._compareHintShown = true;
         this.toast('Mehrere Modelle geladen – Bereich „Vergleich“ links nutzen.', 'info');
@@ -92,6 +103,7 @@ class App {
     m.dispose();
     this.applyAlignment(false);
     this.measure.cancel();
+    this.updateInteraction();
     this.renderModels(); this.updateTitle();
     this.viewer.updateSceneBox(); this.viewer.requestRender();
   }
@@ -101,6 +113,7 @@ class App {
     for (const m of [...this.models]) { this.viewer.modelRoot.remove(m.group); m.dispose(); }
     this.models = [];
     this.measure.clearAll();
+    this.updateInteraction();
     this.renderModels(); this.updateTitle();
     this.viewer.updateSceneBox(); this.viewer.requestRender();
   }
@@ -152,6 +165,7 @@ class App {
     const ref = this.models.find((m) => m.id == $('#dev-ref').value);
     const cmp = this.models.find((m) => m.id == $('#dev-cmp').value);
     if (!ref || !cmp || ref === cmp) { this.toast('Bitte zwei verschiedene Modelle wählen.'); return; }
+    if (ref.isDrawing || cmp.isDrawing) { this.toast('Die Abweichungsanalyse ist nur für 3D-Modelle (STEP/IGES/STL) möglich.'); return; }
     const tol = Math.max(0, parseFloat($('#dev-tol').value) || 0);
     let range = Math.max(tol * 1.01, parseFloat($('#dev-range').value) || 1);
     const stats = $('#dev-stats');
@@ -245,7 +259,7 @@ class App {
         <button class="m-btn${this.expanded.has(m.id) ? ' open' : ''}" data-a="more" title="Details">${ICONS.chevron}</button>
         <button class="m-btn" data-a="del" title="Entfernen">${ICONS.close}</button>
       </div>
-      <div class="m-dims mono">${fmt(s.x, 2)} × ${fmt(s.y, 2)} × ${fmt(s.z, 2)} mm</div>`;
+      <div class="m-dims mono">${m.isDrawing && s.z < 1e-6 ? `${fmt(s.x, 2)} × ${fmt(s.y, 2)} mm · 2D` : `${fmt(s.x, 2)} × ${fmt(s.y, 2)} × ${fmt(s.z, 2)} mm`}</div>`;
     if (this.expanded.has(m.id)) {
       const det = document.createElement('div');
       det.className = 'm-details';
@@ -253,9 +267,9 @@ class App {
         <span class="lbl">Deckkraft</span><input type="range" min="5" max="100" value="${Math.round(m.opacity * 100)}" data-a="op">
         <span class="lbl">Versatz</span>
         <div class="xyz">${['x', 'y', 'z'].map((k) => `<input type="number" step="1" value="${m.manualOffset[k]}" data-off="${k}" title="Versatz ${k.toUpperCase()} in mm">`).join('')}</div>
-        <span class="lbl">Info</span><span class="mono" style="font-size:11px">${m.stats.faces} Flächen · ${m.stats.tris.toLocaleString('de-DE')} Dreiecke<br>Vol. ${fmt(m.stats.volume / 1000, 3)} cm³</span>
+        <span class="lbl">Info</span><span class="mono" style="font-size:11px">${this.modelInfo(m)}</span>
         ${index > 0 ? '<span></span><button data-a="ref">Als Referenz setzen</button>' : ''}
-        ${m.parts.length > 1 ? `<div class="m-parts">${m.parts.map((p, pi) => `<label><input type="checkbox" data-part="${pi}" ${p.visible ? 'checked' : ''}>${esc(p.name)}</label>`).join('')}</div>` : ''}`;
+        ${m.parts.length > 1 || m.isDrawing ? `${m.isDrawing ? '<span class="lbl">Layer</span><span class="m-layer-btns"><button class="link" data-a="layers-all">alle</button> · <button class="link" data-a="layers-none">keine</button></span>' : ''}<div class="m-parts">${m.parts.map((p, pi) => `<label>${p.isDrawing ? `<span class="m-swatch" style="background:#${p.d.color.toString(16).padStart(6, '0')}"></span>` : ''}<input type="checkbox" data-part="${pi}" ${p.visible ? 'checked' : ''}>${esc(p.name)}${p.isDrawing ? ` <span class="muted">${p.d.count}</span>` : ''}</label>`).join('')}</div>` : ''}`;
       el.appendChild(det);
       det.querySelector('[data-a=op]').addEventListener('input', (e) => {
         m.opacity = e.target.value / 100;
@@ -267,8 +281,17 @@ class App {
       }));
       det.querySelectorAll('[data-part]').forEach((cb) => cb.addEventListener('change', () => {
         m.parts[cb.dataset.part].setVisible(cb.checked);
+        this.measure.clearHover();
         this.viewer.updateSceneBox(); this.viewer.requestRender();
       }));
+      for (const [a, on] of [['layers-all', true], ['layers-none', false]]) {
+        const b = det.querySelector(`[data-a=${a}]`);
+        b && b.addEventListener('click', () => {
+          for (const p of m.parts) p.setVisible(on);
+          this.measure.clearHover();
+          this.viewer.updateSceneBox(); this.viewer.requestRender(); this.renderModels();
+        });
+      }
       const rb = det.querySelector('[data-a=ref]');
       rb && rb.addEventListener('click', () => {
         this.models = [m, ...this.models.filter((x) => x !== m)];
@@ -294,6 +317,28 @@ class App {
       this.viewer.centerOn(sp.center);
     });
     return el;
+  }
+
+  modelInfo(m) {
+    if (m.isDrawing) {
+      const dr = m.drawing;
+      const unit = dr.unitScale !== 1 ? `${esc(dr.units)} → mm umgerechnet` : (dr.units === 'mm' ? 'mm' : `${esc(dr.units)} (als mm angenommen)`);
+      return `${m.format.toUpperCase()}-Zeichnung · ${esc(dr.space)}<br>${m.stats.elements.toLocaleString('de-DE')} Elemente · ${m.parts.length} Layer · ${dr.texts.toLocaleString('de-DE')} Texte<br>Einheit: ${unit}`;
+    }
+    const src = m.format === 'stl' ? 'STL-Netz · Flächen erkannt<br>' : '';
+    return `${src}${m.stats.faces} Flächen · ${m.stats.tris.toLocaleString('de-DE')} Dreiecke<br>Vol. ${fmt(m.stats.volume / 1000, 3)} cm³`;
+  }
+
+  // 2D-Zeichnungen: linke Maustaste verschiebt statt zu drehen (solange kein 3D-Modell geladen ist)
+  updateInteraction() {
+    const flat = this.models.length > 0 && this.models.every((m) => m.isDrawing);
+    if (flat === this._flat) return;
+    this._flat = flat;
+    const c = this.viewer.controls;
+    c.enableRotate = !flat;
+    c.mouseButtons = { LEFT: flat ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+    c.touches = { ONE: flat ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+    $('#viewport').classList.toggle('flat-mode', flat);
   }
 
   renderMeasurements() {
@@ -348,7 +393,7 @@ class App {
     if (native) postNative({ type: 'openDialog' });
     else {
       const inp = document.createElement('input');
-      inp.type = 'file'; inp.multiple = true; inp.accept = '.stp,.step,.igs,.iges,.brep,.STP,.STEP';
+      inp.type = 'file'; inp.multiple = true; inp.accept = '.stp,.step,.igs,.iges,.brep,.stl,.dwg,.dxf,.STP,.STEP,.STL,.DWG,.DXF';
       inp.onchange = () => this.loadFileObjects([...inp.files]);
       inp.click();
     }
@@ -356,7 +401,7 @@ class App {
 
   async loadFileObjects(files) {
     for (const f of files) {
-      if (!/\.(stp|step|igs|iges|brep|brp)$/i.test(f.name)) { this.toast(`„${f.name}“ ist keine STEP/IGES-Datei.`); continue; }
+      if (!SUPPORTED_EXT.test(f.name)) { this.toast(`„${f.name}“ wird nicht unterstützt (STEP, IGES, BREP, STL, DWG, DXF).`); continue; }
       this.loadOne({ name: f.name, buffer: await f.arrayBuffer() });
     }
   }
