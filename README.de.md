@@ -5,7 +5,7 @@
 <h1 align="center">TSViewerCAD</h1>
 
 <p align="center">
-  <b>Schlanker, kostenloser STEP-Viewer für macOS. CAD-Modelle ansehen, messen und vergleichen.</b><br>
+  <b>Schlanker, kostenloser CAD-Viewer für macOS (STEP, IGES, STL, DWG, DXF). Modelle und Zeichnungen ansehen, messen und vergleichen.</b><br>
   <code>.stp</code>-Datei im Finder doppelklicken, und sie ist offen. Kein Konto, keine Cloud, kein Lizenzserver.
 </p>
 
@@ -19,7 +19,7 @@
 <p align="center">
   <img alt="macOS 13+" src="https://img.shields.io/badge/macOS-13%2B-black?logo=apple">
   <img alt="Apple Silicon + Intel" src="https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-universal-blue">
-  <img alt="STEP / IGES / BREP" src="https://img.shields.io/badge/Formate-STEP%20%7C%20IGES%20%7C%20BREP-orange">
+  <img alt="STEP / IGES / BREP / STL / DWG / DXF" src="https://img.shields.io/badge/Formate-STEP%20%7C%20IGES%20%7C%20BREP%20%7C%20STL%20%7C%20DWG%20%7C%20DXF-orange">
   <img alt="Lizenz GPL-3.0" src="https://img.shields.io/badge/Lizenz-GPL--3.0-green">
 </p>
 
@@ -33,6 +33,8 @@ Wer STEP-Dateien von Lieferanten, Kunden oder Kollegen bekommt, will meist nur *
 
 ### Ansehen
 - Öffnet **STEP (.stp, .step)**, **IGES (.igs, .iges)** und **BREP**, auch Baugruppen mit Farben
+- Öffnet **STL** (binär und ASCII). Ebenen, Zylinder und Freiformflächen werden aus dem Netz erkannt, damit Kanten, Fang und Flächenmessungen wie bei STEP funktionieren
+- Öffnet **2D-Zeichnungen DWG (R13 bis 2018+) und DXF** über GNU LibreDWG: Linien, Bögen, Kreise, Ellipsen, Polylinien, Splines, Blöcke, Bemaßungen, Texte, Schraffuren, Layer mit Farben (ein-/ausblendbar). Ansicht von oben in Parallelprojektion, Maus verschiebt statt zu drehen
 - Finder-Integration: **Doppelklick** auf die Datei, Drag & Drop aufs Fenster oder Dock-Icon, oder ⌘O
 - Drehen, Verschieben, Zoomen zum Mauszeiger; Doppelklick setzt den Drehpunkt
 - Standardansichten (Iso, Vorne, Hinten, Links, Rechts, Oben, Unten), **Perspektive / Orthogonal**
@@ -44,7 +46,7 @@ Wer STEP-Dateien von Lieferanten, Kunden oder Kollegen bekommt, will meist nur *
 | Werkzeug | Funktion |
 |---|---|
 | **Abstand** | Punkt zu Punkt mit ΔX/ΔY/ΔZ. **Fängt Ecken, Kanten und Bohrungsmitten.** Bei zwei Bohrungsmitten zusätzlich der Achsabstand. |
-| **Fläche / Winkel** | Zwei Flächen ergeben den Winkel, den Abstand paralleler Ebenen, den **Achsabstand zweier Bohrungen** und die Stegbreite dazwischen |
+| **Fläche / Winkel** | Zwei Flächen oder **gerade Kanten/Linien** ergeben den Winkel (bei Linien inkl. Schnittpunkt), den Abstand paralleler Ebenen/Linien, den Abstand paralleler Ebenen, den **Achsabstand zweier Bohrungen** und die Stegbreite dazwischen |
 | **Durchmesser** | Kreiskante oder Zylinderfläche (Bohrung/Welle) anklicken ergibt Ø, Radius und Mittelpunkt. Alternativ 3 Punkte. |
 | **Info** | Flächentyp (Ebene / Zylinder / Freiform), Flächeninhalt in mm², Kantenlänge, Koordinaten |
 
@@ -102,6 +104,8 @@ cd TSViewerCAD
 |---|---|
 | Native Hülle | Swift / AppKit + `WKWebView` (`Sources/main.swift`), eigenes URL-Scheme `tsv://` |
 | STEP-Import | [OpenCascade](https://dev.opencascade.org) als WebAssembly über [occt-import-js](https://github.com/kovacsv/occt-import-js), läuft in einem Web-Worker |
+| STL-Import | Eigener Parser + Flächen-Segmentierung im selben Web-Worker |
+| DWG/DXF-Import | [GNU LibreDWG](https://www.gnu.org/software/libredwg/) als WebAssembly über [libredwg-web](https://github.com/mlightcad/libredwg-web), eigener Modul-Worker |
 | Rendering | [three.js](https://threejs.org) + [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) |
 | Geometrie-Analyse | Eigener Code: B-Rep-Kantentopologie, Erkennung von Kreisen/Zylindern/Ebenen, Abweichungsanalyse |
 
@@ -112,7 +116,9 @@ Resources/web/js/viewer.js      Szene, Kamera, Ansichten, Schnitt, Picking
 Resources/web/js/models.js      Modelle/Körper, Kantentopologie, Flächenanalyse
 Resources/web/js/measure.js     Messwerkzeuge und Fang
 Resources/web/js/compare.js     Vergleichstabelle, Abweichungsanalyse
-Resources/web/js/occt-worker.js STEP-Import (Web-Worker)
+Resources/web/js/occt-worker.js STEP/IGES/BREP- und STL-Import (Web-Worker)
+Resources/web/js/dwg-worker.js  DWG/DXF-Import, Blöcke, Texte, Schraffuren (Modul-Worker)
+Resources/web/js/text.js        Textdarstellung für Zeichnungen (Glyphen-Atlas)
 Resources/web/js/icons.js       SVG-Icons
 tools/                          Icon-Generator, Standard-App-Helfer
 ```
@@ -126,6 +132,8 @@ In der App ist der Web-Inspector über Safari › Entwickler erreichbar.
 - Volumen und Oberfläche werden aus dem Dreiecksnetz berechnet und sind daher Näherungswerte. Eine feinere Tessellierung (Einstellung in der Seitenleiste) liefert genauere Werte.
 - Die Abweichungsanalyse misst den Abstand vom Vergleichsmodell zur Referenzoberfläche (eine Richtung).
 - Sehr große Baugruppen sind durch den WebAssembly-Speicher begrenzt.
+- DWG/DXF: 3D-Volumenkörper (ACIS: 3DSOLID, REGION, BODY) sowie MULTILEADER, Tabellen, Form-/Lagetoleranzen und Bilder werden nicht dargestellt. Linientypen (gestrichelt) und Linienstärken erscheinen durchgezogen, Musterschraffuren als halbtransparente Fläche. Texte nutzen eine Systemschrift statt der CAD-Schriften (SHX).
+- STL hat keine Einheiten; Werte werden als mm interpretiert. Die Flächenerkennung arbeitet auf dem Dreiecksnetz und ist bei groben Netzen ungenauer.
 
 ## Mitmachen
 
@@ -136,5 +144,6 @@ Issues und Pull Requests sind willkommen, besonders eine englische Oberfläche, 
 TSViewerCAD steht unter der [GNU General Public License v3.0](LICENSE).
 
 Fremdkomponenten (siehe [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)):
-OpenCascade Technology und occt-import-js (LGPL-2.1), three.js und three-mesh-bvh (MIT).
+OpenCascade Technology und occt-import-js (LGPL-2.1), GNU LibreDWG / libredwg-web (GPL-3.0), three.js und three-mesh-bvh (MIT).
+DWG ist ein Dateiformat von Autodesk; TSViewerCAD steht in keiner Verbindung zu Autodesk.
 STEP ist ISO 10303. TSViewerCAD steht in keiner Verbindung zu einem CAD-Hersteller.

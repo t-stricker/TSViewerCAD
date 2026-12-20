@@ -7,15 +7,15 @@
 	<key>CFBundleIdentifier</key><string>com.tsviewer.cad</string>
 	<key>CFBundleExecutable</key><string>TSViewerCAD</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>1.0.0</string>
-	<key>CFBundleVersion</key><string>1</string>
+	<key>CFBundleShortVersionString</key><string>1.1.0</string>
+	<key>CFBundleVersion</key><string>2</string>
 	<key>CFBundleIconFile</key><string>AppIcon</string>
 	<key>CFBundleDevelopmentRegion</key><string>de</string>
 	<key>LSMinimumSystemVersion</key><string>13.0</string>
 	<key>LSApplicationCategoryType</key><string>public.app-category.graphics-design</string>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSSupportsAutomaticGraphicsSwitching</key><true/>
-	<key>NSHumanReadableCopyright</key><string>STEP-Import: OpenCascade (LGPL) via occt-import-js · Rendering: three.js (MIT)</string>
+	<key>NSHumanReadableCopyright</key><string>STEP-Import: OpenCascade (LGPL) via occt-import-js · DWG/DXF: GNU LibreDWG (GPL) · Rendering: three.js (MIT)</string>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
 		<dict>
@@ -37,6 +37,36 @@
 				<key>public.filename-extension</key><array><string>igs</string><string>iges</string><string>IGS</string><string>IGES</string></array>
 			</dict>
 		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key><string>com.tsviewer.stl</string>
+			<key>UTTypeDescription</key><string>STL-Netz</string>
+			<key>UTTypeConformsTo</key><array><string>public.data</string><string>public.3d-content</string></array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key><array><string>stl</string><string>STL</string></array>
+				<key>public.mime-type</key><array><string>model/stl</string></array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key><string>com.tsviewer.dwg</string>
+			<key>UTTypeDescription</key><string>DWG-Zeichnung</string>
+			<key>UTTypeConformsTo</key><array><string>public.data</string></array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key><array><string>dwg</string><string>DWG</string></array>
+				<key>public.mime-type</key><array><string>image/vnd.dwg</string><string>application/acad</string></array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key><string>com.tsviewer.dxf</string>
+			<key>UTTypeDescription</key><string>DXF-Zeichnung</string>
+			<key>UTTypeConformsTo</key><array><string>public.data</string></array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key><array><string>dxf</string><string>DXF</string></array>
+				<key>public.mime-type</key><array><string>image/vnd.dxf</string></array>
+			</dict>
+		</dict>
 	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>
@@ -53,6 +83,27 @@
 			<key>LSHandlerRank</key><string>Alternate</string>
 			<key>LSItemContentTypes</key><array><string>com.tsviewer.iges</string></array>
 			<key>CFBundleTypeExtensions</key><array><string>igs</string><string>iges</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key><string>STL-Netz</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Alternate</string>
+			<key>LSItemContentTypes</key><array><string>com.tsviewer.stl</string><string>public.standard-tesselated-geometry-format</string></array>
+			<key>CFBundleTypeExtensions</key><array><string>stl</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key><string>DWG-Zeichnung</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Alternate</string>
+			<key>LSItemContentTypes</key><array><string>com.tsviewer.dwg</string></array>
+			<key>CFBundleTypeExtensions</key><array><string>dwg</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key><string>DXF-Zeichnung</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Alternate</string>
+			<key>LSItemContentTypes</key><array><string>com.tsviewer.dxf</string></array>
+			<key>CFBundleTypeExtensions</key><array><string>dxf</string></array>
 		</dict>
 	</array>
 </dict>
