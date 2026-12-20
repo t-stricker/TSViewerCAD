@@ -46,7 +46,7 @@ function disposeObj(o) {
 
 const TOOL_HINT = {
   distance: ['Abstand: Punkt 1', 'Abstand: Punkt 2'],
-  faces: ['Fläche 1', 'Fläche 2'],
+  faces: ['Fläche oder gerade Kante 1', 'Fläche oder gerade Kante 2'],
   circle: ['Kreiskante / Bohrung oder 3 Punkte', 'Punkt 2 von 3', 'Punkt 3 von 3'],
   info: ['Element anklicken'],
 };
@@ -167,7 +167,26 @@ export class MeasureTool {
       const fi = hit.part.d.triFace[hit.faceIndex];
       return { kind: 'face', point: hit.point, normal: hit.normal, part: hit.part, face: fi, label: 'Fläche' };
     }
+    // 2D-Zeichnung: freier Punkt in der Zeichenebene
+    const dm = this.app.models.find((m) => m.visible && m.isDrawing && m.parts.some((p) => p.visible));
+    if (dm) {
+      const box = dm.worldBox();
+      const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -(dm.stats.size.z < 1e-6 ? box.min.z : box.getCenter(new THREE.Vector3()).z));
+      const p = v.getRay(cx, cy).intersectPlane(plane, new THREE.Vector3());
+      if (p) return { kind: 'point', point: p, part: dm.parts.find((pp) => pp.visible), label: 'Punkt' };
+    }
     return null;
+  }
+
+  // Gerade Kante in Weltkoordinaten (für Winkel/Abstand zwischen Linien)
+  lineWorld(part, seg) {
+    this.circleOfChain(part, seg);
+    const ch = part.chain(seg);
+    if (!ch.straight) return null;
+    const a = this.partToWorld(part, part.vpos(ch.verts[0])), b = this.partToWorld(part, part.vpos(ch.verts[ch.verts.length - 1]));
+    const len = a.distanceTo(b);
+    if (!(len > 0)) return null;
+    return { type: 'line', a, b, dir: b.clone().sub(a).normalize(), length: len, centroid: a.clone().lerp(b, 0.5) };
   }
 
   // Flächeninfo in Weltkoordinaten
@@ -231,7 +250,10 @@ export class MeasureTool {
       this.hoverKey = key;
       if (s) {
         if (s.kind === 'face' && wantFace && s.face >= 0) this.hoverFace = this.faceHighlight(s.part, s.face);
-        if (this.mode === 'faces' && s.kind !== 'face') { /* Flächenmodus: nur Flächen */ }
+        if (this.mode === 'faces' && s.kind !== 'face') {
+          // Flächenmodus: zusätzlich gerade Kanten
+          if (s.seg !== undefined && s.part.chain(s.seg).straight) this.hoverGroup.add(this.chainHighlight(s.part, s.seg));
+        }
         else if (s.seg !== undefined) {
           if (s.circle) {
             this.hoverGroup.add(makeLine(circlePoints(s.circle.center, s.circle.normal, s.circle.radius), ORANGE, { loop: true, opacity: s.circle.full ? 1 : 0.5 }));
@@ -244,7 +266,8 @@ export class MeasureTool {
     if (this.hoverMarker) { disposeObj(this.hoverMarker); this.hoverMarker = null; }
     if (this.previewLine) { disposeObj(this.previewLine); this.previewLine = null; }
     if (s && this.mode !== 'faces') {
-      this.hoverMarker = makePoints([s.point], s.kind === 'face' ? 0xffffff : ORANGE, s.kind === 'face' ? 8 : 12);
+      const soft = s.kind === 'face' || s.kind === 'point';
+      this.hoverMarker = makePoints([s.point], soft ? 0xffffff : ORANGE, soft ? 8 : 12);
       this.hoverGroup.add(this.hoverMarker);
       if (this.mode === 'distance' && this.picks.length === 1) {
         this.previewLine = makeLine([this.picks[0].point, s.point], ORANGE, { opacity: 0.6 });
@@ -271,6 +294,8 @@ export class MeasureTool {
         if (!s.circle.full) lines.push('Bogen ' + fmtAng(s.circle.sweep));
       } else if (s.kind === 'edge' && s.straight) {
         lines.push('Länge ' + fmtLen(s.length));
+      } else if (this.mode === 'faces' && s.seg !== undefined && s.part.chain(s.seg).straight) {
+        kind = 'Gerade Kante'; lines.push('Länge ' + fmtLen(s.part.chain(s.seg).length));
       } else if (s.kind === 'face' && (this.mode === 'faces' || this.mode === 'circle' || this.mode === 'info')) {
         const f = s.part.faceInfo(s.face);
         if (f) {
@@ -338,7 +363,7 @@ export class MeasureTool {
         if (f && f.type === 'plane') { details.push(`⊥ zu Fläche ${nm}: ${fmtLen(Math.abs(q.point.clone().sub(p.point).dot(f.normal)))}`); break; }
       }
     }
-    const kindTxt = (k) => ({ vertex: 'Ecke', center: 'Kreismitte', edge: 'Kante', face: 'Fläche' }[k]);
+    const kindTxt = (k) => ({ vertex: 'Ecke', center: 'Kreismitte', edge: 'Kante', face: 'Fläche', point: 'Punkt' }[k]);
     this.addItem({
       type: 'Abstand', title: `Abstand ${kindTxt(a.kind)} → ${kindTxt(b.kind)}`, value: fmtLen(d.length()),
       detail: details.join('\n'), anchor: a.point.clone().lerp(b.point, 0.5),
@@ -348,13 +373,19 @@ export class MeasureTool {
   }
 
   clickFaces(s) {
-    if (s.kind !== 'face' || s.face < 0) return;
-    const fw = this.faceWorld(s.part, s.face);
+    let fw = null;
+    if (s.kind === 'face' && s.face >= 0) fw = this.faceWorld(s.part, s.face);
+    else if (s.seg !== undefined) fw = this.lineWorld(s.part, s.seg);
     if (!fw) return;
     s.info = fw;
     this.picks.push(s);
-    const hl = this.faceHighlight(s.part, s.face);
-    if (hl) { hl.material.color.set(BLUE); hl.material.opacity = 0.35; this.pickGroup.userData.hl = (this.pickGroup.userData.hl || []).concat(hl); }
+    if (fw.type === 'line') {
+      const l = this.chainHighlight(s.part, s.seg); l.material.color.set(BLUE);
+      this.pickGroup.add(l);
+    } else {
+      const hl = this.faceHighlight(s.part, s.face);
+      if (hl) { hl.material.color.set(BLUE); hl.material.opacity = 0.35; this.pickGroup.userData.hl = (this.pickGroup.userData.hl || []).concat(hl); }
+    }
     this.addPickMarker(s.point, BLUE);
     if (this.picks.length < 2) { this.onHint(this.hint()); return; }
     for (const h of this.pickGroup.userData.hl || []) disposeObj(h);
@@ -507,10 +538,72 @@ export function computeFacePair(A, B, pa, pb) {
   const deg = (r) => THREE.MathUtils.radToDeg(r);
   const res = { detail: [], line: [pa.clone(), pb.clone()], anchor: pa.clone().lerp(pb, 0.5) };
   const parallelTol = Math.cos(THREE.MathUtils.degToRad(0.05));
-  const name = (f) => ({ plane: 'Ebene', cylinder: f.inner ? 'Bohrung' : 'Zylinder', freeform: 'Fläche' }[f.type]);
+  const name = (f) => ({ plane: 'Ebene', cylinder: f.inner ? 'Bohrung' : 'Zylinder', freeform: 'Fläche', line: 'Linie' }[f.type]);
   res.title = `${name(A)} ↔ ${name(B)}`;
 
-  if (A.type === 'plane' && B.type === 'plane') {
+  if (A.type === 'line' && B.type === 'line') {
+    const c = Math.abs(A.dir.dot(B.dir));
+    if (c > parallelTol) {
+      // senkrechter Abstand von Pickpunkt auf A zur Geraden B
+      const w = pa.clone().sub(B.a);
+      const foot = B.a.clone().addScaledVector(B.dir, w.dot(B.dir));
+      const dist = pa.distanceTo(foot);
+      res.line = [pa.clone(), foot]; res.anchor = pa.clone().lerp(foot, 0.5);
+      res.value = fmtLen(dist); res.copy = fmt(dist);
+      res.title = 'Abstand paralleler Linien';
+      res.detail.push(`Länge 1 ${fmtLen(A.length)}   Länge 2 ${fmtLen(B.length)}`);
+    } else {
+      const ang = Math.acos(THREE.MathUtils.clamp(c, -1, 1));
+      res.value = fmt(deg(ang), 2) + '°'; res.copy = fmt(deg(ang), 2);
+      res.title = 'Winkel Linie ↔ Linie';
+      res.detail.push(`Ergänzungswinkel ${fmt(180 - deg(ang), 2)}°`, `Länge 1 ${fmtLen(A.length)}   Länge 2 ${fmtLen(B.length)}`);
+      // Schnittpunkt (falls die Linien in einer Ebene liegen)
+      const n = A.dir.clone().cross(B.dir);
+      const w0 = B.a.clone().sub(A.a);
+      if (Math.abs(w0.dot(n.clone().normalize())) < Math.max(A.length, B.length) * 1e-6) {
+        const t = w0.clone().cross(B.dir).dot(n) / n.lengthSq();
+        const X = A.a.clone().addScaledVector(A.dir, t);
+        res.line = [A.centroid.clone(), X, B.centroid.clone()]; res.anchor = X.clone();
+        res.detail.push(`Schnittpunkt ${fmt(X.x)}, ${fmt(X.y)}, ${fmt(X.z)}`);
+      }
+    }
+  } else if (A.type === 'line' || B.type === 'line') {
+    const Ln = A.type === 'line' ? A : B, O = A.type === 'line' ? B : A;
+    const pl = A.type === 'line' ? pa : pb;
+    if (O.type === 'plane') {
+      const s = Math.abs(Ln.dir.dot(O.normal));
+      if (s < Math.sin(THREE.MathUtils.degToRad(0.05))) {
+        const dist = Math.abs(pl.clone().sub(O.point).dot(O.normal));
+        const foot = pl.clone().addScaledVector(O.normal, -pl.clone().sub(O.point).dot(O.normal));
+        res.line = [pl.clone(), foot]; res.anchor = pl.clone().lerp(foot, 0.5);
+        res.value = fmtLen(dist); res.copy = fmt(dist);
+        res.title = 'Abstand Linie ↔ Ebene (parallel)';
+      } else {
+        const ang = Math.asin(THREE.MathUtils.clamp(s, -1, 1));
+        res.value = fmt(deg(ang), 2) + '°'; res.copy = fmt(deg(ang), 2);
+        res.title = 'Winkel Linie ↔ Ebene';
+      }
+    } else if (O.type === 'cylinder') {
+      const c = Math.abs(Ln.dir.dot(O.axis));
+      if (c > Math.cos(THREE.MathUtils.degToRad(0.1))) {
+        const w = Ln.a.clone().sub(O.center);
+        const perp = w.clone().addScaledVector(O.axis, -w.dot(O.axis));
+        const dist = perp.length();
+        res.line = [O.center.clone(), O.center.clone().add(perp)]; res.anchor = res.line[0].clone().lerp(res.line[1], 0.5);
+        res.value = fmtLen(dist); res.copy = fmt(dist);
+        res.title = 'Abstand Linie ↔ Achse';
+        res.detail.push(`Ø ${fmtLen(O.radius * 2)}`);
+      } else {
+        const ang = Math.acos(THREE.MathUtils.clamp(c, -1, 1));
+        res.value = fmt(deg(ang), 2) + '°'; res.copy = fmt(deg(ang), 2);
+        res.title = 'Winkel Linie ↔ Achse';
+      }
+    } else {
+      const d = pa.distanceTo(pb);
+      res.value = fmtLen(d); res.copy = fmt(d);
+      res.title = 'Punktabstand';
+    }
+  } else if (A.type === 'plane' && B.type === 'plane') {
     const c = A.normal.dot(B.normal);
     if (Math.abs(c) > parallelTol) {
       const dist = Math.abs(pb.clone().sub(pa).dot(A.normal));

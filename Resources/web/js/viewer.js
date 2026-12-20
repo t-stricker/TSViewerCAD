@@ -93,8 +93,9 @@ export class Viewer {
   updateSceneBox() {
     const box = new THREE.Box3();
     this.modelRoot.traverseVisible((o) => {
-      if (o.isMesh && o.geometry && o.userData.part) {
+      if ((o.isMesh || o.isLineSegments) && o.geometry && o.userData.part) {
         if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        if (o.geometry.boundingBox.isEmpty()) return;
         const b = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);
         box.union(b);
       }

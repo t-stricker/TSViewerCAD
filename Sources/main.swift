@@ -1,4 +1,4 @@
-// TSViewerCAD – schlanker STEP-Viewer für macOS
+// TSViewerCAD – schlanker CAD-Viewer für macOS (STEP/IGES/BREP/STL, 2D: DWG/DXF)
 // Native Hülle: AppKit + WKWebView. Rendering/Parsing passiert im Web-Teil (three.js + OpenCascade WASM).
 
 import Cocoa
@@ -6,7 +6,7 @@ import WebKit
 import UniformTypeIdentifiers
 
 let appScheme = "tsv"
-let supportedExtensions: Set<String> = ["stp", "step", "igs", "iges", "brep", "brp"]
+let supportedExtensions: Set<String> = ["stp", "step", "igs", "iges", "brep", "brp", "stl", "dwg", "dxf"]
 
 func isSupported(_ url: URL) -> Bool {
     supportedExtensions.contains(url.pathExtension.lowercased())
@@ -191,7 +191,7 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKScri
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         panel.allowedContentTypes = supportedExtensions.compactMap { UTType(filenameExtension: $0) }
-        panel.message = "STEP-Datei(en) auswählen"
+        panel.message = "CAD-Datei(en) auswählen (STEP, IGES, BREP, STL, DWG, DXF)"
         panel.beginSheetModal(for: window) { [weak self] resp in
             if resp == .OK { self?.open(panel.urls) }
         }
@@ -307,8 +307,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func reloadAction(_ sender: Any?) { activeController?.webView.reload() }
     @objc func helpAction(_ sender: Any?) { activeController?.command("help") }
 
-    @objc func makeDefaultAction(_ sender: Any?) {
-        let types = ["stp", "step"].compactMap { UTType(filenameExtension: $0) }
+    @objc func makeDefaultAction(_ sender: Any?) { makeDefault(for: ["stp", "step"], label: ".stp / .step") }
+    @objc func makeDefaultOtherAction(_ sender: Any?) { makeDefault(for: ["stl", "dwg", "dxf"], label: ".stl / .dwg / .dxf") }
+
+    private func makeDefault(for exts: [String], label: String) {
+        let types = exts.compactMap { UTType(filenameExtension: $0) }
         let appURL = Bundle.main.bundleURL
         let group = DispatchGroup()
         var errors: [String] = []
@@ -322,8 +325,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         group.notify(queue: .main) {
             let alert = NSAlert()
             if errors.isEmpty {
-                alert.messageText = "TSViewerCAD ist jetzt Standard für .stp / .step"
-                alert.informativeText = "Ein Doppelklick auf eine STEP-Datei im Finder öffnet sie ab sofort hier."
+                alert.messageText = "TSViewerCAD ist jetzt Standard für \(label)"
+                alert.informativeText = "Ein Doppelklick auf eine solche Datei im Finder öffnet sie ab sofort hier."
             } else {
                 alert.messageText = "Konnte Standard-App nicht setzen"
                 alert.informativeText = errors.joined(separator: "\n")
@@ -348,6 +351,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appMenu.addItem(item("Über TSViewerCAD", #selector(NSApplication.orderFrontStandardAboutPanel(_:))))
         appMenu.addItem(.separator())
         appMenu.addItem(item("Als Standard-App für STEP-Dateien festlegen", #selector(makeDefaultAction(_:)), target: self))
+        appMenu.addItem(item("Als Standard-App für STL-, DWG- und DXF-Dateien festlegen", #selector(makeDefaultOtherAction(_:)), target: self))
         appMenu.addItem(.separator())
         appMenu.addItem(item("TSViewerCAD ausblenden", #selector(NSApplication.hide(_:)), "h"))
         appMenu.addItem(item("Andere ausblenden", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]))

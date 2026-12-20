@@ -1,0 +1,10 @@
+@mlightcad/libredwg-web 0.9.15 (DWG/DXF reader, WebAssembly build of GNU LibreDWG)
+https://github.com/mlightcad/libredwg-web
+
+Copyright (C) MLight Lee and contributors
+GNU LibreDWG: Copyright (C) Free Software Foundation, Inc.
+https://www.gnu.org/software/libredwg/
+
+Licensed under the GNU General Public License, version 3 or later.
+The full license text is in the LICENSE file at the root of this repository.
+Files: vendor/libredwg/dist/libredwg-web.js, vendor/libredwg/wasm/libredwg-web.js, vendor/libredwg/wasm/libredwg-web.wasm (unmodified)
