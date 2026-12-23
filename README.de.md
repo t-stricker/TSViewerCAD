@@ -5,7 +5,7 @@
 <h1 align="center">TSViewerCAD</h1>
 
 <p align="center">
-  <b>Schlanker, kostenloser CAD-Viewer für macOS (STEP, IGES, STL, DWG, DXF). Modelle und Zeichnungen ansehen, messen und vergleichen.</b><br>
+  <b>Schlanker, kostenloser CAD-Viewer für macOS und Windows 11 (STEP, IGES, STL, DWG, DXF). Modelle und Zeichnungen ansehen, messen und vergleichen.</b><br>
   <code>.stp</code>-Datei im Finder doppelklicken, und sie ist offen. Kein Konto, keine Cloud, kein Lizenzserver.
 </p>
 
@@ -18,6 +18,7 @@
 
 <p align="center">
   <img alt="macOS 13+" src="https://img.shields.io/badge/macOS-13%2B-black?logo=apple">
+  <img alt="Windows 11" src="https://img.shields.io/badge/Windows-11-0078D4">
   <img alt="Apple Silicon + Intel" src="https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-universal-blue">
   <img alt="STEP / IGES / BREP / STL / DWG / DXF" src="https://img.shields.io/badge/Formate-STEP%20%7C%20IGES%20%7C%20BREP%20%7C%20STL%20%7C%20DWG%20%7C%20DXF-orange">
   <img alt="Lizenz GPL-3.0" src="https://img.shields.io/badge/Lizenz-GPL--3.0-green">
@@ -66,6 +67,8 @@ Mehrere Dateien in ein Fenster laden (ein weiterer Doppelklick im Finder fügt h
 
 ## Download & Installation
 
+### macOS
+
 1. `TSViewerCAD.zip` von der [**Releases**](https://github.com/t-stricker/TSViewerCAD/releases)-Seite laden und entpacken.
 2. `TSViewerCAD.app` in den Ordner `Programme` ziehen.
 3. Die App ist nicht von Apple notarisiert. Beim ersten Start daher **Rechtsklick → Öffnen**, oder im Terminal:
@@ -74,7 +77,15 @@ Mehrere Dateien in ein Fenster laden (ein weiterer Doppelklick im Finder fügt h
    ```
 4. Als Standard für STEP-Dateien: im App-Menü **TSViewerCAD › Als Standard-App für STEP-Dateien festlegen**, oder im Finder → *Informationen* → *Öffnen mit* → *Alle ändern…*
 
+### Windows 11
+
+1. `TSViewerCAD-<Version>-windows-setup.exe` ausführen (pro Benutzer, ohne Adminrechte) oder die portable ZIP entpacken und `TSViewerCAD.exe` starten. Mehr ist nicht nötig; .NET Framework 4.8 und WebView2 sind Teil von Windows 11.
+2. Die App ist nicht signiert. Falls SmartScreen warnt: **Weitere Informationen → Trotzdem ausführen**.
+3. Als Standard: Menü **Datei › Als Standard-App festlegen …** öffnet die passende Seite der Windows-Einstellungen.
+
 ## Tastenkürzel
+
+Unter Windows gilt Strg statt ⌘ und Alt statt ⌥.
 
 | Taste | Aktion | Taste | Aktion |
 |---|---|---|---|
@@ -98,6 +109,12 @@ cd TSViewerCAD
 ./build.sh install    # kopiert zusätzlich nach /Programme und setzt die App als Standard für .stp/.step
 ```
 
+Windows-Version (baut auf macOS, Linux oder WSL; benötigt Docker):
+
+```bash
+./build-windows.sh    # baut setup.exe und portable ZIP nach build/
+```
+
 ### Aufbau
 
 | Schicht | Technik |
@@ -111,6 +128,7 @@ cd TSViewerCAD
 
 ```
 Sources/main.swift              macOS-App: Fenster, Menü, Dateizuordnung, URL-Scheme
+windows/                        Windows-App (C#, WinForms + WebView2) und Installer
 Info.plist                      Bundle-Infos, Dokumenttypen
 Resources/web/js/viewer.js      Szene, Kamera, Ansichten, Schnitt, Picking
 Resources/web/js/models.js      Modelle/Körper, Kantentopologie, Flächenanalyse

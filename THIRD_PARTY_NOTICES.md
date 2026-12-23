@@ -11,6 +11,9 @@ TSViewerCAD enthält die folgenden unveränderten Fremdkomponenten in `Resources
 | [three.js](https://github.com/mrdoob/three.js) | 0.187.0 | MIT | `three.module.js`, `three.core.js`, `OrbitControls.js` | [`license.three.txt`](Resources/web/vendor/license.three.txt) |
 | [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) | 0.9.17 | MIT | `three-mesh-bvh.module.js` | [`license.three-mesh-bvh.txt`](Resources/web/vendor/license.three-mesh-bvh.txt) |
 
+Windows version only / nur Windows-Version: [Microsoft WebView2 SDK](https://www.nuget.org/packages/Microsoft.Web.WebView2) 1.0.4402.50,
+BSD-3-Clause, `Microsoft.Web.WebView2.*.dll`, `WebView2Loader.dll`, license text: `LICENSE.WebView2.txt`.
+
 The LGPL components are loaded as separate files at runtime and can be replaced by the user with
 compatible versions (e.g. a self-compiled `occt-import-js.wasm`) without rebuilding the application
 (afterwards re-sign the bundle locally: `codesign --force --deep -s - TSViewerCAD.app`).

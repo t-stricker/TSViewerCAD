@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.0] – 2026-12-23
+
+### Added / Neu
+- Windows 11 version (installer and portable ZIP) with the same features as the Mac app
+  / Version für Windows 11 (Installer und portable ZIP) mit demselben Funktionsumfang wie die Mac-App
+
 ## [1.1.0] – 2026-12-19
 
 ### Added / Neu

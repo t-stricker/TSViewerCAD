@@ -5,7 +5,7 @@
 <h1 align="center">TSViewerCAD</h1>
 
 <p align="center">
-  <b>A lightweight, free CAD viewer for macOS (STEP, IGES, STL, DWG, DXF). View, measure and compare models and drawings.</b><br>
+  <b>A lightweight, free CAD viewer for macOS and Windows 11 (STEP, IGES, STL, DWG, DXF). View, measure and compare models and drawings.</b><br>
   Double-click a <code>.stp</code> file in Finder and it opens. No account, no cloud, no license server.
 </p>
 
@@ -18,6 +18,7 @@
 
 <p align="center">
   <img alt="macOS 13+" src="https://img.shields.io/badge/macOS-13%2B-black?logo=apple">
+  <img alt="Windows 11" src="https://img.shields.io/badge/Windows-11-0078D4">
   <img alt="Apple Silicon + Intel" src="https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-universal-blue">
   <img alt="STEP / IGES / BREP / STL / DWG / DXF" src="https://img.shields.io/badge/formats-STEP%20%7C%20IGES%20%7C%20BREP%20%7C%20STL%20%7C%20DWG%20%7C%20DXF-orange">
   <img alt="License GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-green">
@@ -68,6 +69,8 @@ Load several files into one window (double-clicking another file in Finder adds 
 
 ## Download & installation
 
+### macOS
+
 1. Download `TSViewerCAD.zip` from the [**Releases**](https://github.com/t-stricker/TSViewerCAD/releases) page and unzip it.
 2. Move `TSViewerCAD.app` to your `Applications` folder.
 3. The app is not notarized by Apple, so on first launch **right-click → Open**, or run:
@@ -76,7 +79,15 @@ Load several files into one window (double-clicking another file in Finder adds 
    ```
 4. To make it the default for STEP files, use the app menu **TSViewerCAD › Als Standard-App für STEP-Dateien festlegen**, or Finder → *Get Info* → *Open with* → *Change All…*
 
+### Windows 11
+
+1. Run `TSViewerCAD-<version>-windows-setup.exe` (per user, no admin rights), or unzip the portable ZIP and start `TSViewerCAD.exe`. Nothing else is needed; .NET Framework 4.8 and WebView2 are part of Windows 11.
+2. The app is not code-signed. If SmartScreen shows a warning: **More info → Run anyway**.
+3. To make it the default: menu **Datei › Als Standard-App festlegen …** opens the matching Windows settings page.
+
 ## Keyboard shortcuts
+
+On Windows, use Ctrl instead of ⌘ and Alt instead of ⌥.
 
 | Key | Action | Key | Action |
 |---|---|---|---|
@@ -100,6 +111,12 @@ cd TSViewerCAD
 ./build.sh install    # also copies it to /Applications and sets it as default for .stp/.step
 ```
 
+Windows version (builds on macOS, Linux or WSL; requires Docker):
+
+```bash
+./build-windows.sh    # builds setup.exe and portable ZIP in build/
+```
+
 ### How it works
 
 | Layer | Technology |
@@ -113,6 +130,7 @@ cd TSViewerCAD
 
 ```
 Sources/main.swift              macOS app: windows, menu, file associations, URL scheme
+windows/                        Windows app (C#, WinForms + WebView2) and installer
 Info.plist                      bundle info, document types
 Resources/web/js/viewer.js      scene, camera, views, section, picking
 Resources/web/js/models.js      models/bodies, edge topology, face analysis

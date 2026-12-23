@@ -7,7 +7,9 @@ import { ICONS, TYPE_ICON, applyIcons } from './icons.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
-const native = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.tsv;
+// Brücke zur nativen App: WKWebView (macOS) oder WebView2 (Windows)
+const native = (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.tsv)
+  || (window.chrome && window.chrome.webview);
 const postNative = (msg) => { try { native && native.postMessage(msg); } catch (e) { /* ignore */ } };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -15,6 +17,14 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const log = (...a) => postNative({ type: 'log', text: a.map(String).join(' ') });
 window.addEventListener('error', (e) => log('ERROR', e.message, e.filename + ':' + e.lineno));
 window.addEventListener('unhandledrejection', (e) => log('REJECT', e.reason && (e.reason.stack || e.reason)));
+
+// Unter Windows: Tastennamen und "Finder" in der Oberfläche anpassen
+if (/Windows/.test(navigator.userAgent)) {
+  const win = (t) => t.replace(/⌘/g, 'Strg+').replace(/⇧/g, 'Umschalt').replace(/⌥/g, 'Alt').replace(/⌫/g, 'Rücktaste').replace(/Finder/g, 'Explorer');
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) { const n = walker.currentNode, t = win(n.data); if (t !== n.data) n.data = t; }
+  $$('[data-tip], [title]').forEach((el) => ['data-tip', 'title'].forEach((a) => { if (el.hasAttribute(a)) el.setAttribute(a, win(el.getAttribute(a))); }));
+}
 
 class App {
   constructor() {
